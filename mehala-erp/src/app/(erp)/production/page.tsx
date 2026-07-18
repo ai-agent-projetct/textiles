@@ -15,14 +15,69 @@ import { useToast } from "@/components/ui/toast";
 import { productionStages, customers } from "@/lib/data";
 import { nextId, useErp } from "@/stores/erp";
 import { formatDate, formatNumber } from "@/lib/utils";
-import { Factory, Gauge, Recycle, Timer, Plus, CalendarDays } from "lucide-react";
+import { Factory, Gauge, Recycle, Timer, Plus, CalendarDays, Cpu } from "lucide-react";
+
+/** Bill of Materials per yarn count: cotton mix, standard waste, realisation. */
+const BOMS = [
+  { count: "30s Combed", mix: [{ mat: "Cotton — Shankar-6", pct: 70 }, { mat: "Cotton — MCU-5", pct: 30 }], noilPct: 16.0, realisation: 90.4 },
+  { count: "40s Combed", mix: [{ mat: "Cotton — Shankar-6", pct: 60 }, { mat: "Cotton — MCU-5", pct: 40 }], noilPct: 16.5, realisation: 89.8 },
+  { count: "20s Carded OE", mix: [{ mat: "Cotton — MCU-5", pct: 100 }], noilPct: 0, realisation: 93.0 },
+  { count: "24s Carded", mix: [{ mat: "Cotton — Shankar-6", pct: 60 }, { mat: "Polyester Staple 1.2D", pct: 40 }], noilPct: 0, realisation: 93.1 },
+  { count: "34s Carded", mix: [{ mat: "Cotton — Shankar-6", pct: 100 }], noilPct: 0, realisation: 92.6 },
+];
+
+/** kg available per raw material (bales ≈ 170 kg). */
+const STOCK_KG: Record<string, number> = {
+  "Cotton — Shankar-6": 1240 * 170,
+  "Cotton — MCU-5": 310 * 170,
+  "Polyester Staple 1.2D": 96 * 1000,
+};
+
+interface MrpRow {
+  material: string;
+  requiredKg: number;
+  availableKg: number;
+  shortageKg: number;
+}
 
 export default function ProductionPage() {
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [mrpResult, setMrpResult] = useState<MrpRow[] | null>(null);
   const productionOrders = useErp((s) => s.productionOrders);
   const addProductionOrder = useErp((s) => s.addProductionOrder);
+  const addPurchaseOrder = useErp((s) => s.addPurchaseOrder);
   const push = useToast((s) => s.push);
+
+  const runMrp = () => {
+    const req: Record<string, number> = {};
+    for (const o of productionOrders) {
+      if (o.status === "Completed") continue;
+      const bom = BOMS.find((b) => o.product.toLowerCase().includes(b.count.split(" ")[0].toLowerCase()));
+      if (!bom) continue;
+      const remaining = Math.max(0, o.qtyKg - o.producedKg);
+      const cottonNeeded = remaining / (bom.realisation / 100);
+      for (const m of bom.mix) {
+        req[m.mat] = (req[m.mat] ?? 0) + (cottonNeeded * m.pct) / 100;
+      }
+    }
+    const rows: MrpRow[] = Object.entries(req).map(([material, requiredKg]) => {
+      const availableKg = STOCK_KG[material] ?? 0;
+      return {
+        material,
+        requiredKg: Math.round(requiredKg),
+        availableKg,
+        shortageKg: Math.max(0, Math.round(requiredKg - availableKg)),
+      };
+    });
+    setMrpResult(rows);
+    const shortages = rows.filter((r) => r.shortageKg > 0).length;
+    push(
+      "MRP run complete",
+      `${productionOrders.filter((o) => o.status !== "Completed").length} open orders exploded through BOMs. ${shortages} material${shortages === 1 ? "" : "s"} short — purchase suggestions ready.`,
+      shortages > 0 ? "warning" : "success"
+    );
+  };
 
   const totalWaste = productionStages.reduce((s, x) => s + x.wasteKg, 0);
   const avgEff =
@@ -62,6 +117,7 @@ export default function ProductionPage() {
           <TabsTrigger value="stages">Stage-wise Flow</TabsTrigger>
           <TabsTrigger value="orders">Production Orders</TabsTrigger>
           <TabsTrigger value="planning">Planning & Allocation</TabsTrigger>
+          <TabsTrigger value="mrp">BOM & MRP</TabsTrigger>
         </TabsList>
 
         <TabsContent value="stages">
@@ -222,6 +278,93 @@ export default function ProductionPage() {
                     <TR><TD className="font-semibold">C</TD><TD>22:00 – 06:00</TD><TD className="text-right">311</TD><TD>A. Riyaz, D. Mohan</TD><TD><Badge tone="info">Planned</Badge></TD></TR>
                   </TBody>
                 </Table>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="mrp">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Bill of Materials — yarn counts</CardTitle>
+                <CardDescription>Cotton mix, comber noil and realisation per count; MRP explodes open orders through these.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <THead>
+                    <TR><TH>Count</TH><TH>Mix</TH><TH className="text-right">Noil %</TH><TH className="text-right">Realisation %</TH></TR>
+                  </THead>
+                  <TBody>
+                    {BOMS.map((b) => (
+                      <TR key={b.count}>
+                        <TD className="font-semibold">{b.count}</TD>
+                        <TD className="text-muted-foreground">
+                          {b.mix.map((m) => `${m.mat.replace("Cotton — ", "")} ${m.pct}%`).join(" + ")}
+                        </TD>
+                        <TD className="text-right">{b.noilPct > 0 ? b.noilPct : "—"}</TD>
+                        <TD className="text-right font-semibold">{b.realisation}</TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                  <CardTitle>MRP run</CardTitle>
+                  <CardDescription>Open orders → BOM explosion → net requirements vs stock → purchase suggestions.</CardDescription>
+                </div>
+                <Button size="sm" onClick={runMrp}><Cpu className="h-4 w-4" /> Run MRP</Button>
+              </CardHeader>
+              <CardContent>
+                {!mrpResult ? (
+                  <p className="py-8 text-center text-xs text-muted-foreground">
+                    Run MRP to compute raw-material requirements for all open production orders.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {mrpResult.map((r) => (
+                      <div key={r.material} className={`rounded-md border p-3 ${r.shortageKg > 0 ? "border-warning/50 bg-warning/5" : ""}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold">{r.material}</p>
+                          {r.shortageKg > 0 ? (
+                            <Badge tone="danger">Short {formatNumber(r.shortageKg)} kg</Badge>
+                          ) : (
+                            <Badge tone="success">Covered</Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Required {formatNumber(r.requiredKg)} kg · available {formatNumber(r.availableKg)} kg
+                        </p>
+                        {r.shortageKg > 0 && (
+                          <Button
+                            size="sm"
+                            className="mt-2 h-7 px-2.5 text-[11px]"
+                            onClick={() => {
+                              const bales = Math.ceil((r.shortageKg * 1.1) / 170);
+                              const id = nextId("PO-", useErp.getState().purchaseOrders);
+                              addPurchaseOrder({
+                                id,
+                                vendor: r.material.includes("Polyester") ? "Reliance Polymers" : "Guntur Cotton Traders",
+                                items: `${r.material} — ${bales} bales (MRP suggestion, 10% buffer)`,
+                                amount: bales * 24000,
+                                date: "2026-07-17",
+                                delivery: "2026-07-27",
+                                status: "Pending Approval",
+                              });
+                              push(`${id} created from MRP`, `${r.material}: ${bales} bales to cover ${formatNumber(r.shortageKg)} kg shortage — routed for approval.`);
+                            }}
+                          >
+                            Create purchase request
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

@@ -9,8 +9,11 @@ import {
   FileUp,
   FlaskConical,
   Handshake,
+  Headset,
   LayoutDashboard,
   ReceiptText,
+  Route,
+  Workflow,
   Settings2,
   ShieldCheck,
   ShoppingCart,
@@ -39,6 +42,8 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, module: "dashboard" },
+      { label: "Business Flow", href: "/flow", icon: Route, module: "flow" },
+      { label: "Document Flow", href: "/docflow", icon: Workflow, module: "docflow" },
     ],
   },
   {
@@ -63,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Sales & Dispatch", href: "/sales", icon: Handshake, module: "sales" },
       { label: "CRM", href: "/crm", icon: Users, module: "crm" },
+      { label: "Service", href: "/service", icon: Headset, module: "service" },
     ],
   },
   {

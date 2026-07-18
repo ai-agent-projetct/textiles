@@ -8,6 +8,10 @@ A runnable **Next.js 15 + TypeScript** web application — the frontend foundati
 
 | Area | Included |
 | --- | --- |
+| **Business Flow** | Interactive SAP B1-style process metro map — 8 colored streams (CRM, Sales, Purchasing, Inventory, Production, Service, Finance, Reporting), every station clickable into its module |
+| **Document Flow** | SAP-style linked document chains with **Copy To** and a **Relationship Map**: Sales Quotation → Order → Delivery Note → AR Invoice → Incoming Payment, and Purchase Request → Quotation → PO → Goods Receipt → AP Invoice → Outgoing Payment, with two-way base/target references |
+| **Service** | Customer equipment cards, service calls with SLA countdowns, service contracts, and service billing that raises AR invoices into the document flow |
+| **BOM & MRP** | Bill of materials per yarn count (cotton mix, noil, realisation) and an MRP run that explodes open production orders into net material requirements and creates purchase requests for shortages |
 | **Dashboard** | 8 KPI widgets, production/dispatch trend, yarn count mix, section utilisation, power consumption, live alerts, workforce, pending approvals, ops snapshot |
 | **Manufacturing** | Production (stage-wise Blow Room → Cone Packing with input/output/waste/operator/shift, orders, capacity planning), Yarn lots (count/blend/shade/cones/traceability), Dyeing (recipes, ΔE shade matching, consumption, reprocessing), Quality (inspections, Uster/RKM/moisture, complaints & CAPA) |
 | **Supply chain** | Inventory (multi-warehouse, reorder alerts, live filter), Purchase (PO lifecycle + approval workflow), Vendors (ratings, GSTIN, payables) |

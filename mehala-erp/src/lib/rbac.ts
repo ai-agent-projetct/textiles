@@ -43,6 +43,9 @@ const EXECUTIVE: Role[] = [
 
 export type ModuleId =
   | "dashboard"
+  | "flow"
+  | "docflow"
+  | "service"
   | "production"
   | "yarn"
   | "dyeing"
@@ -65,6 +68,16 @@ export type ModuleId =
 
 export const MODULE_ACCESS: Record<ModuleId, Role[]> = {
   dashboard: [...ROLES],
+  flow: [...ROLES],
+  docflow: [
+    ...EXECUTIVE,
+    "Factory Manager",
+    "Sales Manager",
+    "Purchase Manager",
+    "Store Manager",
+    "Accounts",
+  ],
+  service: [...EXECUTIVE, "Sales Manager", "Factory Manager", "Supervisor"],
   production: [
     ...EXECUTIVE,
     "Factory Manager",
