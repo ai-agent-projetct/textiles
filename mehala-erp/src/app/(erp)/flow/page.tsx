@@ -107,7 +107,7 @@ const LINES: Line[] = [
       { label: "Journal\nEntries", x: 360, y: 560, href: "/finance", pos: "below" },
       { label: "GST\nReturns", x: 500, y: 560, href: "/gst", pos: "below" },
       { label: "AP / AR", x: 640, y: 560, href: "/finance", pos: "below" },
-      { label: "Cash\nManagement", x: 780, y: 560, href: "/finance", pos: "below" },
+      { label: "Cash\n& Bank", x: 780, y: 560, href: "/cash-bank", pos: "below" },
       { label: "Bank\nReconciliation", x: 915, y: 560, href: "/finance", pos: "below" },
     ],
   },

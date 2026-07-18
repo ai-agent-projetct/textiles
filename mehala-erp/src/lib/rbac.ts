@@ -49,6 +49,7 @@ export type ModuleId =
   | "clients"
   | "expenses"
   | "documents"
+  | "cashbank"
   | "production"
   | "yarn"
   | "dyeing"
@@ -83,6 +84,7 @@ export const MODULE_ACCESS: Record<ModuleId, Role[]> = {
   service: [...EXECUTIVE, "Sales Manager", "Factory Manager", "Supervisor"],
   clients: [...EXECUTIVE, "Sales Manager", "Accounts"],
   expenses: [...EXECUTIVE, "Accounts", "Factory Manager", "HR", "Store Manager"],
+  cashbank: [...EXECUTIVE, "Accounts"],
   documents: [
     ...EXECUTIVE,
     "Factory Manager",
