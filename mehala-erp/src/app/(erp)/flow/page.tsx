@@ -38,7 +38,7 @@ const LINES: Line[] = [
     path: [[90, 70], [90, 330]],
     stations: [
       { label: "Business Partner\nMaster", x: 90, y: 70, href: "/masters", pos: "right" },
-      { label: "Customer", x: 90, y: 150, href: "/crm", pos: "left" },
+      { label: "Customer\n(Clients 360°)", x: 90, y: 150, href: "/clients", pos: "left" },
       { label: "Lead", x: 90, y: 210, href: "/crm", pos: "left" },
       { label: "Supplier", x: 90, y: 270, href: "/vendors", pos: "left" },
       { label: "Activities", x: 90, y: 330, href: "/crm", pos: "left" },
@@ -73,8 +73,9 @@ const LINES: Line[] = [
   {
     name: "Inventory",
     color: "#64748b",
-    path: [[220, 390], [1010, 390]],
+    path: [[90, 390], [1010, 390]],
     stations: [
+      { label: "Documents\n& Drawings", x: 90, y: 390, href: "/documents", pos: "left" },
       { label: "Item\nMaster", x: 220, y: 390, href: "/inventory", pos: "above" },
       { label: "Warehouse\nManagement", x: 360, y: 390, href: "/inventory", pos: "above" },
       { label: "Demand\nPlanning", x: 500, y: 390, href: "/production", pos: "above" },
@@ -99,8 +100,9 @@ const LINES: Line[] = [
   {
     name: "Finance",
     color: "#ef4444",
-    path: [[220, 560], [1010, 560]],
+    path: [[90, 560], [1010, 560]],
     stations: [
+      { label: "Expenses", x: 90, y: 560, href: "/expenses", pos: "left" },
       { label: "Chart of\nAccounts", x: 220, y: 560, href: "/finance", pos: "below" },
       { label: "Journal\nEntries", x: 360, y: 560, href: "/finance", pos: "below" },
       { label: "GST\nReturns", x: 500, y: 560, href: "/gst", pos: "below" },

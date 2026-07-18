@@ -46,6 +46,9 @@ export type ModuleId =
   | "flow"
   | "docflow"
   | "service"
+  | "clients"
+  | "expenses"
+  | "documents"
   | "production"
   | "yarn"
   | "dyeing"
@@ -78,6 +81,18 @@ export const MODULE_ACCESS: Record<ModuleId, Role[]> = {
     "Accounts",
   ],
   service: [...EXECUTIVE, "Sales Manager", "Factory Manager", "Supervisor"],
+  clients: [...EXECUTIVE, "Sales Manager", "Accounts"],
+  expenses: [...EXECUTIVE, "Accounts", "Factory Manager", "HR", "Store Manager"],
+  documents: [
+    ...EXECUTIVE,
+    "Factory Manager",
+    "Production Manager",
+    "Sales Manager",
+    "Purchase Manager",
+    "Maintenance Engineer",
+    "Accounts",
+    "HR",
+  ],
   production: [
     ...EXECUTIVE,
     "Factory Manager",
