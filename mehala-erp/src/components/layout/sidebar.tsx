@@ -13,6 +13,12 @@ export function Sidebar({ open }: { open: boolean }) {
   const user = useAuth((s) => s.user);
   const rbacOverrides = useErp((s) => s.rbacOverrides);
 
+  // Longest matching href wins, so /clients doesn't stay active on /clients/invoices.
+  const activeHref = NAV_GROUPS.flatMap((g) => g.items)
+    .map((i) => i.href)
+    .filter((h) => pathname === h || pathname.startsWith(h + "/"))
+    .sort((a, b) => b.length - a.length)[0];
+
   return (
     <aside
       className={cn(
@@ -46,7 +52,7 @@ export function Sidebar({ open }: { open: boolean }) {
               </p>
               <div className="space-y-0.5">
                 {visible.map((item) => {
-                  const active = pathname.startsWith(item.href);
+                  const active = item.href === activeHref;
                   return (
                     <Link
                       key={item.href}
