@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+build/
+
+# Local/test artifacts
+*.xlsx
+*.log
+.DS_Store
+
+# Env files
+.env*
+!.env.example
+
+# Local machine-specific tool settings
+.claude/settings.local.json
