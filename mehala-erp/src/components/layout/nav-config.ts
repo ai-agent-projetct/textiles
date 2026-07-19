@@ -3,6 +3,7 @@ import {
   Banknote,
   BarChart3,
   Boxes,
+  ClipboardList,
   Droplets,
   Factory,
   FileCheck2,
@@ -57,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Manufacturing",
     items: [
       { label: "Production", href: "/production", icon: Factory, module: "production" },
+      { label: "Daily Tasks", href: "/tasks", icon: ClipboardList, module: "tasks" },
       { label: "Yarn Management", href: "/yarn", icon: Package, module: "yarn" },
       { label: "Dyeing", href: "/dyeing", icon: Droplets, module: "dyeing" },
       { label: "Quality Control", href: "/quality", icon: FlaskConical, module: "quality" },
