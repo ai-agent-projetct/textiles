@@ -126,6 +126,9 @@ export default function LoginPage() {
             <p className="pt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
               2FA, OAuth SSO and device trust are enforced in production.
             </p>
+            <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+              HR team? <a href="/hr/login" className="font-semibold text-primary hover:underline">Open the HRMS Portal →</a>
+            </p>
           </div>
         </div>
       </div>

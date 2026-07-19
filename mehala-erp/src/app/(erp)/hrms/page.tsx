@@ -54,6 +54,9 @@ export default function HrmsPage() {
         description="Employee master, biometric/GPS attendance, leave, payroll, PF/ESI"
         actions={
           <>
+            <a href="/hr" target="_blank" rel="noreferrer">
+              <Button variant="outline" size="sm"><Users className="h-4 w-4" /> Open HR Portal</Button>
+            </a>
             <Button variant="outline" size="sm" onClick={biometricSync} disabled={syncing}>
               {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
               {syncing ? "Syncing…" : "Biometric sync"}
