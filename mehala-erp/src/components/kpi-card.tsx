@@ -12,6 +12,8 @@ export function KpiCard({
   trend,
   tone = "primary",
   className,
+  onClick,
+  active,
 }: {
   label: string;
   value: string;
@@ -20,6 +22,8 @@ export function KpiCard({
   trend?: { value: string; up: boolean; good?: boolean };
   tone?: "primary" | "success" | "warning" | "danger" | "info";
   className?: string;
+  onClick?: () => void;
+  active?: boolean;
 }) {
   const iconTone = {
     primary: "bg-primary/10 text-primary",
@@ -32,7 +36,15 @@ export function KpiCard({
   const trendGood = trend ? (trend.good ?? trend.up) : true;
 
   return (
-    <Card className={cn("animate-fade-in-up p-4", className)}>
+    <Card
+      onClick={onClick}
+      className={cn(
+        "animate-fade-in-up p-4",
+        onClick && "cursor-pointer",
+        active && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+        className
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
