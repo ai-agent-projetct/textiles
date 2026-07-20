@@ -106,6 +106,7 @@ interface DocflowState {
   docs: FlowDoc[];
   /** SAP B1 "Copy To": create the successor document from a base document. */
   copyTo: (baseId: string) => FlowDoc | null;
+  setStatus: (id: string, status: FlowDoc["status"]) => void;
   reset: () => void;
 }
 
@@ -149,6 +150,8 @@ export const useDocflow = create<DocflowState>()(
         });
         return doc;
       },
+      setStatus: (id, status) =>
+        set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, status } : d)) })),
       reset: () => set({ docs: SEED_DOCS }),
     }),
     { name: "mehala-erp-docflow-v1" }
