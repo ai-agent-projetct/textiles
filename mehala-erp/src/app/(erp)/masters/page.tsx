@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
+import { useProducts } from "@/stores/products";
 import {
   Building2, GitBranch, Factory, Users, BadgeCheck, Cog, Layers,
   CalendarDays, CalendarOff, Landmark, Percent, FileDigit, Banknote,
-  Warehouse, Container, Grid3X3, Plus,
+  Warehouse, Container, Grid3X3, Plus, Package, Hash,
 } from "lucide-react";
 
 const MASTERS = [
@@ -33,21 +34,48 @@ const MASTERS = [
   { icon: Grid3X3, name: "Rack Locations", count: 486, note: "QR-coded racks", records: ["YW-1/R-01 … YW-1/R-48", "YW-2/R-01 … YW-2/R-36", "RM-A/R-01 … RM-A/R-64", "…QR-labelled, mapped to godowns"] },
 ];
 
+/** Store-backed masters — live from the products store, used in Production & Sales. */
+const STORE_MASTERS = [
+  { icon: Package, name: "Products (Yarn)", note: "yarn product types for orders", storeKey: "products" as const },
+  { icon: Hash, name: "Yarn Counts", note: "counts (20s, 30s, 40s…)", storeKey: "counts" as const },
+];
+
+type StaticMaster = (typeof MASTERS)[number];
+type StoreMaster = (typeof STORE_MASTERS)[number];
+type AnyMaster = (StaticMaster & { storeKey?: undefined }) | (StoreMaster & { count?: undefined; records?: undefined });
+
 export default function MastersPage() {
-  const [openMaster, setOpenMaster] = useState<(typeof MASTERS)[number] | null>(null);
+  const [openMaster, setOpenMaster] = useState<AnyMaster | null>(null);
   const [extras, setExtras] = useState<Record<string, string[]>>({});
   const [newValue, setNewValue] = useState("");
   const push = useToast((s) => s.push);
+  const products = useProducts((s) => s.products);
+  const counts = useProducts((s) => s.counts);
+  const addProduct = useProducts((s) => s.addProduct);
+  const addCount = useProducts((s) => s.addCount);
+
+  const storeRecords = (key: "products" | "counts") => (key === "products" ? products : counts);
+
+  const recordsFor = (m: AnyMaster): string[] =>
+    m.storeKey ? storeRecords(m.storeKey) : [...(m.records ?? []), ...(extras[m.name] ?? [])];
+  const countFor = (m: AnyMaster): number =>
+    m.storeKey ? storeRecords(m.storeKey).length : (m.count ?? 0) + (extras[m.name]?.length ?? 0);
 
   const addRecord = () => {
     if (!openMaster || !newValue.trim()) return;
-    setExtras((s) => ({
-      ...s,
-      [openMaster.name]: [...(s[openMaster.name] ?? []), newValue.trim()],
-    }));
-    push(`Added to ${openMaster.name}`, `"${newValue.trim()}" saved. Available across all modules immediately.`);
+    const v = newValue.trim();
+    if (openMaster.storeKey) {
+      const ok = openMaster.storeKey === "products" ? addProduct(v) : addCount(v);
+      if (!ok) { push(`Not added`, `"${v}" already exists in ${openMaster.name}.`, "warning"); return; }
+      push(`Added to ${openMaster.name}`, `"${v}" saved — now selectable in Production & Sales order forms.`);
+    } else {
+      setExtras((s) => ({ ...s, [openMaster.name]: [...(s[openMaster.name] ?? []), v] }));
+      push(`Added to ${openMaster.name}`, `"${v}" saved. Available across all modules immediately.`);
+    }
     setNewValue("");
   };
+
+  const allMasters: AnyMaster[] = [...STORE_MASTERS, ...MASTERS] as AnyMaster[];
 
   return (
     <>
@@ -56,10 +84,10 @@ export default function MastersPage() {
         description="Single source of truth shared by every module — click any master to view and add records"
       />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {MASTERS.map((m) => (
+        {allMasters.map((m) => (
           <Card
             key={m.name}
-            className="flex cursor-pointer items-center gap-3.5 p-4 transition-colors hover:border-primary/40"
+            className={`flex cursor-pointer items-center gap-3.5 p-4 transition-colors hover:border-primary/40 ${m.storeKey ? "border-primary/30" : ""}`}
             onClick={() => { setOpenMaster(m); setNewValue(""); }}
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -68,7 +96,7 @@ export default function MastersPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{m.name}</p>
-                <Badge tone="muted">{m.count + (extras[m.name]?.length ?? 0)}</Badge>
+                <Badge tone={m.storeKey ? "default" : "muted"}>{countFor(m)}</Badge>
               </div>
               <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{m.note}</p>
             </div>
@@ -79,19 +107,22 @@ export default function MastersPage() {
       {openMaster && (
         <Modal
           title={`${openMaster.name} master`}
-          description={`${openMaster.count + (extras[openMaster.name]?.length ?? 0)} records · changes propagate to every module`}
+          description={`${countFor(openMaster)} records · ${openMaster.storeKey ? "used in Production & Sales order forms" : "changes propagate to every module"}`}
           onClose={() => setOpenMaster(null)}
         >
-          <div className="space-y-1.5">
-            {[...openMaster.records, ...(extras[openMaster.name] ?? [])].map((r, i) => (
-              <div key={i} className={`rounded-md px-3 py-2 text-xs ${i >= openMaster.records.length ? "bg-success/10 font-medium" : "bg-muted/60"}`}>
-                {r}
-              </div>
-            ))}
+          <div className="max-h-[45vh] space-y-1.5 overflow-y-auto">
+            {recordsFor(openMaster).map((r, i) => {
+              const isStatic = !openMaster.storeKey && i < (openMaster.records?.length ?? 0);
+              return (
+                <div key={i} className={`rounded-md px-3 py-2 text-xs ${isStatic ? "bg-muted/60" : "bg-success/10 font-medium"}`}>
+                  {r}
+                </div>
+              );
+            })}
           </div>
           <div className="mt-3 flex gap-2">
             <Input
-              placeholder={`Add new ${openMaster.name.toLowerCase().replace(/s$/, "")}…`}
+              placeholder={`Add new ${openMaster.name.toLowerCase().replace(/ \(yarn\)| counts|s$/, "")}…`}
               value={newValue}
               onChange={(e) => setNewValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addRecord()}

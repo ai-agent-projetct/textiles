@@ -8,11 +8,84 @@ import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { FormModal } from "@/components/form-modal";
+import { Modal } from "@/components/ui/modal";
+import { Input } from "@/components/ui/input";
+import { SelectWithAdd } from "@/components/select-with-add";
 import { useToast } from "@/components/ui/toast";
 import { customers } from "@/lib/data";
 import { nextId, useErp } from "@/stores/erp";
+import { useProducts, composeProduct } from "@/stores/products";
 import { formatDate, formatINR, formatNumber } from "@/lib/utils";
 import { Handshake, Truck, IndianRupee, ReceiptText, Plus } from "lucide-react";
+
+/** New sales order — separate Product + Count with add-new; returns error string or null. */
+function NewSalesOrderModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (product: string, customer: string, qty: number, rate: number, due: string) => string | null;
+}) {
+  const products = useProducts((s) => s.products);
+  const counts = useProducts((s) => s.counts);
+  const addProduct = useProducts((s) => s.addProduct);
+  const addCount = useProducts((s) => s.addCount);
+
+  const [product, setProduct] = useState(products[0]);
+  const [count, setCount] = useState(counts[2] ?? counts[0]);
+  const [customer, setCustomer] = useState(customers[0].name);
+  const [qty, setQty] = useState("");
+  const [rate, setRate] = useState("");
+  const [due, setDue] = useState("2026-08-14");
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    if (!qty.trim() || isNaN(Number(qty)) || Number(qty) <= 0) return setError("Enter a valid quantity in kg.");
+    if (!rate.trim() || isNaN(Number(rate)) || Number(rate) <= 0) return setError("Enter a valid rate ₹/kg.");
+    const err = onCreate(composeProduct(count, product), customer, Number(qty), Number(rate), due);
+    if (err) setError(err);
+    else onClose();
+  };
+
+  return (
+    <Modal title="New sales order" description="Product and Count are separate; add new ones with “＋ New”. Credit limit is checked on save." onClose={onClose}>
+      <div className="space-y-3">
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-muted-foreground">Customer</label>
+          <select value={customer} onChange={(e) => setCustomer(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {customers.map((c) => (<option key={c.id} value={c.name}>{c.name}</option>))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <SelectWithAdd label="Product" value={product} onChange={setProduct} options={products} onAdd={addProduct} addLabel="New product" placeholder="e.g. Slub Yarn" required />
+          <SelectWithAdd label="Count" value={count} onChange={setCount} options={counts} onAdd={addCount} addLabel="New count" placeholder="e.g. 50s" required />
+        </div>
+        <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+          Order product: <span className="font-semibold">{composeProduct(count, product)}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Qty (kg) <span className="text-danger">*</span></label>
+            <Input value={qty} onChange={(e) => { setQty(e.target.value); setError(""); }} placeholder="25000" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Rate ₹/kg <span className="text-danger">*</span></label>
+            <Input value={rate} onChange={(e) => { setRate(e.target.value); setError(""); }} placeholder="292" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Delivery <span className="text-danger">*</span></label>
+            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          </div>
+        </div>
+        {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-xs font-medium text-danger">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit}>Create order</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export default function SalesPage() {
   const [invoiceOpen, setInvoiceOpen] = useState(false);
@@ -185,35 +258,17 @@ export default function SalesPage() {
 
       {/* New sales order */}
       {newSoOpen && (
-        <FormModal
-          title="New sales order"
-          description="Credit limit is checked automatically; a linked production order can be created next."
-          submitLabel="Create order"
+        <NewSalesOrderModal
           onClose={() => setNewSoOpen(false)}
-          fields={[
-            { name: "customer", label: "Customer", type: "select", options: customers.map((c) => c.name), required: true },
-            { name: "product", label: "Product", type: "select", options: ["20s Combed Hosiery", "30s Combed Hosiery", "40s Combed Weaving", "24s Carded Mélange", "34s Carded Hosiery", "20s OE Yarn", "2/60s Doubled"], required: true },
-            { name: "qty", label: "Quantity (kg)", type: "number", required: true },
-            { name: "rate", label: "Rate (₹/kg)", type: "number", required: true },
-            { name: "due", label: "Delivery date", type: "date", required: true, defaultValue: "2026-08-14" },
-          ]}
-          onSubmit={(v) => {
-            const cust = customers.find((c) => c.name === v.customer);
-            const amount = Number(v.qty) * Number(v.rate);
+          onCreate={(product, customer, qty, rate, due) => {
+            const cust = customers.find((c) => c.name === customer);
+            const amount = qty * rate;
             if (cust && cust.outstanding + amount > cust.creditLimit)
-              return `Credit limit exceeded: ${v.customer} has ${formatINR(cust.outstanding, true)} outstanding against a ${formatINR(cust.creditLimit, true)} limit. Order needs MD override.`;
+              return `Credit limit exceeded: ${customer} has ${formatINR(cust.outstanding, true)} outstanding against a ${formatINR(cust.creditLimit, true)} limit. Order needs MD override.`;
             const id = nextId("SO-", useErp.getState().salesOrders);
-            addSalesOrder({
-              id,
-              customer: v.customer,
-              product: v.product,
-              qtyKg: Number(v.qty),
-              rate: Number(v.rate),
-              amount,
-              dueDate: v.due,
-              status: "Confirmed",
-            });
-            push(`${id} confirmed`, `${v.product} · ${formatNumber(Number(v.qty))} kg @ ₹${v.rate}/kg = ${formatINR(amount, true)} for ${v.customer}. Credit check passed ✓`);
+            addSalesOrder({ id, customer, product, qtyKg: qty, rate, amount, dueDate: due, status: "Confirmed" });
+            push(`${id} confirmed`, `${product} · ${formatNumber(qty)} kg @ ₹${rate}/kg = ${formatINR(amount, true)} for ${customer}. Credit check passed ✓`);
+            return null;
           }}
         />
       )}

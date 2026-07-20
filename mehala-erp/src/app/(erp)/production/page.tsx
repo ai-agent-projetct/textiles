@@ -10,12 +10,89 @@ import { Progress } from "@/components/ui/progress";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/modal";
-import { FormModal } from "@/components/form-modal";
+import { Input } from "@/components/ui/input";
+import { SelectWithAdd } from "@/components/select-with-add";
 import { useToast } from "@/components/ui/toast";
 import { productionStages, customers } from "@/lib/data";
 import { nextId, useErp } from "@/stores/erp";
+import { useProducts, composeProduct } from "@/stores/products";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { Factory, Gauge, Recycle, Timer, Plus, CalendarDays, Cpu } from "lucide-react";
+
+/** New production order — Product and Count are separate, each with add-new. */
+function NewProductionOrderModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (product: string, customer: string, qty: number, due: string, priority: "High" | "Normal" | "Low") => void;
+}) {
+  const products = useProducts((s) => s.products);
+  const counts = useProducts((s) => s.counts);
+  const addProduct = useProducts((s) => s.addProduct);
+  const addCount = useProducts((s) => s.addCount);
+
+  const [product, setProduct] = useState(products[0]);
+  const [count, setCount] = useState(counts[2] ?? counts[0]);
+  const [customer, setCustomer] = useState(customers[0].name);
+  const [qty, setQty] = useState("");
+  const [due, setDue] = useState("2026-08-05");
+  const [priority, setPriority] = useState<"High" | "Normal" | "Low">("Normal");
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    if (!product) return setError("Select a product.");
+    if (!count) return setError("Select a count.");
+    if (!qty.trim() || isNaN(Number(qty)) || Number(qty) <= 0) return setError("Enter a valid quantity in kg.");
+    onCreate(composeProduct(count, product), customer, Number(qty), due, priority);
+    onClose();
+  };
+
+  return (
+    <Modal
+      title="New production order"
+      description="Product and Count are separate. Use “＋ New” to add a product or count on the fly — it saves to the master and appears everywhere."
+      onClose={onClose}
+    >
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <SelectWithAdd label="Product" value={product} onChange={setProduct} options={products} onAdd={addProduct} addLabel="New product" placeholder="e.g. Slub Yarn" required />
+          <SelectWithAdd label="Count" value={count} onChange={setCount} options={counts} onAdd={addCount} addLabel="New count" placeholder="e.g. 50s" required />
+        </div>
+        <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+          Order product: <span className="font-semibold">{composeProduct(count, product)}</span>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-muted-foreground">Customer</label>
+          <select value={customer} onChange={(e) => setCustomer(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {customers.map((c) => (<option key={c.id} value={c.name}>{c.name}</option>))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Quantity (kg) <span className="text-danger">*</span></label>
+            <Input value={qty} onChange={(e) => { setQty(e.target.value); setError(""); }} placeholder="e.g. 25000" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Due date <span className="text-danger">*</span></label>
+            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-muted-foreground">Priority</label>
+          <select value={priority} onChange={(e) => setPriority(e.target.value as "High" | "Normal" | "Low")} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {["Normal", "High", "Low"].map((p) => (<option key={p} value={p}>{p}</option>))}
+          </select>
+        </div>
+        {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-xs font-medium text-danger">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit}>Create order</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 /** Bill of Materials per yarn count: cotton mix, standard waste, realisation. */
 const BOMS = [
@@ -372,31 +449,15 @@ export default function ProductionPage() {
       </Tabs>
 
       {showNewOrder && (
-        <FormModal
-          title="New production order"
-          description="Creates a scheduled order visible in the Production Orders tab and the calendar."
-          submitLabel="Create order"
+        <NewProductionOrderModal
           onClose={() => setShowNewOrder(false)}
-          fields={[
-            { name: "product", label: "Product / Count", type: "select", options: ["20s Combed Hosiery Yarn", "30s Combed Hosiery Yarn", "40s Combed Weaving Yarn", "24s Carded Mélange", "34s Carded Hosiery", "20s Carded OE Yarn", "2/60s Doubled Yarn"], required: true },
-            { name: "customer", label: "Customer", type: "select", options: customers.map((c) => c.name), required: true },
-            { name: "qty", label: "Quantity (kg)", type: "number", required: true, placeholder: "e.g. 25000" },
-            { name: "due", label: "Due date", type: "date", required: true, defaultValue: "2026-08-05" },
-            { name: "priority", label: "Priority", type: "select", options: ["Normal", "High", "Low"] },
-          ]}
-          onSubmit={(v) => {
+          onCreate={(product, customer, qty, due, priority) => {
             const id = nextId("PRD-", useErp.getState().productionOrders);
             addProductionOrder({
-              id,
-              product: v.product,
-              customer: v.customer,
-              qtyKg: Number(v.qty),
-              producedKg: 0,
-              dueDate: v.due,
-              status: "Scheduled",
-              priority: v.priority as "High" | "Normal" | "Low",
+              id, product, customer, qtyKg: qty, producedKg: 0, dueDate: due,
+              status: "Scheduled", priority,
             });
-            push(`${id} created`, `${v.product} · ${formatNumber(Number(v.qty))} kg for ${v.customer}, due ${formatDate(v.due)}. Auto-planner will slot it into capacity.`);
+            push(`${id} created`, `${product} · ${formatNumber(qty)} kg for ${customer}, due ${formatDate(due)}. Auto-planner will slot it into capacity.`);
           }}
         />
       )}
