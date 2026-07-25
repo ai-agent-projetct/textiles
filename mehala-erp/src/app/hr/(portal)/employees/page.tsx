@@ -13,6 +13,7 @@ import { FormModal } from "@/components/form-modal";
 import { useToast } from "@/components/ui/toast";
 import { downloadExcel } from "@/lib/excel";
 import { GARMENT_ROLES, roleGroup, tenure, totalExperience, type HrEmployee } from "@/lib/hr-data";
+import { WORKER_CATEGORIES, SHIFTS, categoryById, type WorkerCategoryId } from "@/lib/hr-master";
 import { useHr } from "@/stores/hr";
 import { formatINR } from "@/lib/utils";
 import { Users, Briefcase, GraduationCap, UserPlus, FileSpreadsheet, ChevronRight } from "lucide-react";
@@ -77,8 +78,8 @@ export default function EmployeesPage() {
           <Table>
             <THead>
               <TR>
-                <TH>Emp ID</TH><TH>Name</TH><TH>Role</TH><TH>Department</TH>
-                <TH>Type</TH><TH>Tenure</TH><TH className="text-right">Total Exp</TH><TH>Status</TH><TH></TH>
+                <TH>Emp ID</TH><TH>Name</TH><TH>Role</TH><TH>Category</TH><TH>Wage</TH>
+                <TH>Tenure</TH><TH className="text-right">Total Exp</TH><TH>Status</TH><TH></TH>
               </TR>
             </THead>
             <TBody>
@@ -87,8 +88,8 @@ export default function EmployeesPage() {
                   <TD className="font-mono text-xs text-muted-foreground">{e.id}</TD>
                   <TD className="font-medium">{e.name}</TD>
                   <TD>{e.role}</TD>
-                  <TD className="text-muted-foreground">{e.department}</TD>
-                  <TD><Badge tone={e.employmentType === "Fresher" ? "info" : "muted"}>{e.employmentType}</Badge></TD>
+                  <TD><Badge tone="muted">{categoryById(e.category)?.label ?? e.category}</Badge></TD>
+                  <TD><Badge tone={e.wageType === "Daily" ? "warning" : "info"}>{e.wageType === "Daily" ? `₹${e.salaryPerDay}/day` : "Monthly"}</Badge></TD>
                   <TD>{tenure(e.doj).label}</TD>
                   <TD className="text-right">{totalExperience(e)} yrs</TD>
                   <TD><Badge tone={e.status === "Active" ? "success" : e.status === "Probation" ? "warning" : e.status === "On Notice" ? "danger" : "muted"}>{e.status}</Badge></TD>
@@ -113,30 +114,40 @@ export default function EmployeesPage() {
           onClose={() => setAddOpen(false)}
           fields={[
             { name: "name", label: "Full name", required: true },
+            { name: "gender", label: "Gender", type: "select", options: ["Male", "Female"] },
+            { name: "category", label: "Worker category", type: "select", options: WORKER_CATEGORIES.map((c) => c.label), required: true },
             { name: "role", label: "Role", type: "select", options: [...GARMENT_ROLES], required: true },
-            { name: "department", label: "Department", required: true },
+            { name: "department", label: "Department / section", required: true },
+            { name: "shift", label: "Shift", type: "select", options: SHIFTS.map((s) => `${s.code} — ${s.name} (${s.time})`) },
             { name: "type", label: "Employment type", type: "select", options: ["Fresher", "Experienced"] },
-            { name: "doj", label: "Date of joining", type: "date", required: true, defaultValue: "2026-07-19" },
-            { name: "gross", label: "Monthly gross (₹)", type: "number", required: true },
+            { name: "doj", label: "Date of joining", type: "date", required: true, defaultValue: "2026-07-25" },
+            { name: "wage", label: "Pay amount (₹)", type: "number", required: true, placeholder: "Monthly gross or per-day rate" },
             { name: "phone", label: "Phone", required: true },
           ]}
           onSubmit={(v) => {
             const n = 900 + employees.length;
             const id = `EMP-${String(n).padStart(4, "0")}`;
+            const cat = WORKER_CATEGORIES.find((c) => c.label === v.category)!;
+            const catId = cat.id as WorkerCategoryId;
+            const shiftId = SHIFTS.find((s) => v.shift?.startsWith(s.code))?.id ?? "SH-G";
+            const isDaily = cat.wageType === "Daily";
+            const monthly = isDaily ? Number(v.wage) * 26 : Number(v.wage);
             const emp: HrEmployee = {
-              id, salutation: "Mr.", name: v.name, gender: "Male", dob: "1995-01-01", bloodGroup: "—",
+              id, salutation: v.gender === "Female" ? "Ms." : "Mr.", name: v.name, gender: (v.gender as "Male" | "Female") ?? "Male", dob: "1995-01-01", bloodGroup: "—",
               role: v.role as HrEmployee["role"], department: v.department, grade: "W1", reportsTo: "—",
               employmentType: v.type as HrEmployee["employmentType"], status: "Probation", doj: v.doj,
               prevExpYears: v.type === "Fresher" ? 0 : 1, prevExpDetail: v.type === "Fresher" ? "Fresher" : "Prior experience — to verify",
               phone: v.phone, altPhone: "—", email: `${v.name.toLowerCase().replace(/[^a-z]/g, ".")}@mehala.in`,
               address: "—", emergencyContact: "—", qualification: "—", institution: "—", passYear: 2020,
-              aadhaar: "—", pan: "—", uan: "—", esiNo: "—", monthlyGross: Number(v.gross), ctc: Number(v.gross) * 13,
+              aadhaar: "—", pan: "—", uan: "—", esiNo: "—", monthlyGross: monthly, ctc: monthly * 13,
+              wageType: cat.wageType, category: catId, shiftId, salaryPerDay: isDaily ? Number(v.wage) : undefined, conduct: "Proper",
+              health: { heightCm: undefined, weightKg: undefined },
               documents: [{ type: "Aadhaar", number: "—", submitted: false, verified: false }, { type: "PAN", number: "—", submitted: false, verified: false }],
-              salaryHistory: [{ fy: "2026-27", monthlyGross: Number(v.gross), annualPaid: 0, bank: "—", account: "—", creditedDay: "1st of month" }],
+              salaryHistory: [{ fy: "2026-27", monthlyGross: monthly, annualPaid: 0, bank: "—", account: "—", creditedDay: "1st of month" }],
               bankHistory: [], leave: { el: 0, cl: 0, sl: 0, lopThisMonth: 0 },
             };
             useHr.setState((s) => ({ employees: [...s.employees, emp] }));
-            push(`${v.name} added — ${id}`, `${v.role}, ${v.department}. Document checklist opened; onboarding started.`);
+            push(`${v.name} added — ${id}`, `${categoryById(catId)?.label} · ${v.role}. Onboarding started.`);
           }}
         />
       )}

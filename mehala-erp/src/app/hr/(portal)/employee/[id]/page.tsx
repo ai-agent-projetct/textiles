@@ -12,19 +12,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { downloadExcel } from "@/lib/excel";
-import { tenure, totalExperience } from "@/lib/hr-data";
-import { useHr } from "@/stores/hr";
+import { tenure, totalExperience, bmi, bmiBand } from "@/lib/hr-data";
+import { useHr, attendanceFor } from "@/stores/hr";
 import { buildPayslip, amountInWords } from "@/lib/payroll";
+import { categoryById, shiftById, agentById } from "@/lib/hr-master";
 import { formatINR, formatDate } from "@/lib/utils";
 import {
   ArrowLeft, Mail, Phone, MapPin, MessageSquare, FileSpreadsheet, CheckCircle2,
-  XCircle, Landmark, CalendarClock, ShieldCheck, User, Banknote,
+  XCircle, Landmark, CalendarClock, ShieldCheck, User, Banknote, Clock, HeartPulse, Handshake,
 } from "lucide-react";
 
 export default function EmployeeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const employees = useHr((s) => s.employees);
+  const attendance = useHr((s) => s.attendance);
   const logPayslip = useHr((s) => s.logPayslip);
   const push = useToast((s) => s.push);
   const [payslipOpen, setPayslipOpen] = useState(false);
@@ -41,6 +43,11 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
   const t = tenure(e.doj);
   const slip = buildPayslip(e.monthlyGross, e.leave.lopThisMonth, 0);
+  const cat = categoryById(e.category);
+  const sh = shiftById(e.shiftId);
+  const agent = agentById(e.agentId);
+  const b = bmi(e.health);
+  const band = bmiBand(b);
 
   const sendPayslip = (channel: "WhatsApp" | "Email") => {
     logPayslip({ empId: e.id, empName: e.name, channel, month: "June 2026", netPay: slip.netPay });
@@ -87,6 +94,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       <Tabs defaultValue="profile">
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="workforce">Workforce & Health</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
           <TabsTrigger value="salary">Salary & Bank</TabsTrigger>
           <TabsTrigger value="statutory">PF / ESI / TDS</TabsTrigger>
@@ -119,6 +127,62 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 </div>
                 <p className="pt-2 text-xs font-bold">Qualification</p>
                 <Grid rows={[["Highest Qualification", e.qualification], ["Institution", e.institution], ["Year", `${e.passYear}`]]} />
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Workforce & Health */}
+        <TabsContent value="workforce">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardContent className="space-y-2.5 py-4">
+                <p className="flex items-center gap-2 text-xs font-bold"><Clock className="h-4 w-4 text-primary" /> Workforce classification</p>
+                <Grid rows={[
+                  ["Category", cat?.label ?? e.category],
+                  ["Wage Type", e.wageType + (e.wageType === "Daily" ? ` · ₹${e.salaryPerDay}/day` : "")],
+                  ["Shift", sh ? `${sh.code} — ${sh.name}` : "—"],
+                  ["Shift Timing", sh?.time ?? "—"],
+                  ["Section / Dept", e.department],
+                  ["Conduct", e.conduct],
+                ]} />
+                <p className="flex items-center gap-2 pt-2 text-xs font-bold"><Handshake className="h-4 w-4 text-primary" /> Agent / Through</p>
+                {agent ? (
+                  <div className="rounded-md bg-muted/50 p-2.5 text-xs">
+                    <p className="font-semibold">{agent.name}</p>
+                    <p className="text-muted-foreground">{agent.place} · {agent.phone}</p>
+                    <p className="mt-1 text-muted-foreground">Commission {formatINR(agent.commissionPerWorker)}/mo — {e.conduct === "Proper" ? <span className="font-semibold text-success">payable</span> : <span className="font-semibold text-danger">stopped ({e.conduct})</span>}</p>
+                  </div>
+                ) : <p className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">Direct hire — no agent.</p>}
+                {(() => {
+                  const a = attendanceFor(attendance, e.id);
+                  return a ? <p className="pt-1 text-[11px] text-muted-foreground">This month: {a.daysWorked} days worked · {a.saturdaysWorked}/{a.totalSaturdays} Saturdays · {a.otHours} OT hr.</p> : null;
+                })()}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="space-y-2.5 py-4">
+                <p className="flex items-center gap-2 text-xs font-bold"><HeartPulse className="h-4 w-4 text-primary" /> Health record</p>
+                <Grid rows={[
+                  ["Height / Weight", `${e.health?.heightCm ?? "—"} cm · ${e.health?.weightKg ?? "—"} kg`],
+                  ["BMI", b !== null ? `${b} (${band.label})` : "—"],
+                  ["Blood Pressure", e.health?.bloodPressure ?? "—"],
+                  ["Haemoglobin", e.health?.hemoglobin !== undefined ? `${e.health.hemoglobin} g/dL` : "—"],
+                  ["Last Checkup", e.health?.lastCheckup ?? "—"],
+                ]} />
+                {e.gender === "Female" && (
+                  <>
+                    <p className="pt-2 text-xs font-bold">Women’s health</p>
+                    <Grid rows={[
+                      ["Last Period (LMP)", e.health?.lastPeriodDate ?? "—"],
+                      ["Cycle Length", e.health?.cycleDays ? `${e.health.cycleDays} days` : "—"],
+                      ["Pregnant", e.health?.pregnant ? "Yes" : "No"],
+                    ]} />
+                    {e.health?.pregnancyNote && <div className="rounded-md border border-warning/40 bg-warning/5 p-2.5 text-xs">{e.health.pregnancyNote}</div>}
+                  </>
+                )}
+                {e.health?.ailments && <div className="rounded-md bg-muted/50 p-2.5 text-xs"><span className="font-semibold">Ailments:</span> {e.health.ailments}</div>}
+                <p className="pt-1 text-[11px] text-muted-foreground">Update health details from the <Link href="/hr/health" className="font-semibold text-primary hover:underline">Health Check</Link> page.</p>
               </CardContent>
             </Card>
           </div>

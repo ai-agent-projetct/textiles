@@ -5,6 +5,8 @@
  * Modelled on Zoho People / Frappe HRMS employee master.
  */
 
+import type { WorkerCategoryId, ConductStatus, WageType } from "@/lib/hr-master";
+
 export const GARMENT_ROLES = [
   "Chairman", "Managing Director", "CEO", "General Manager",
   "Factory Manager", "Production Manager", "HR Manager", "HR Executive",
@@ -17,6 +19,40 @@ export const GARMENT_ROLES = [
 
 export type EmpStatus = "Active" | "On Notice" | "Probation" | "Exited";
 export type EmpType = "Fresher" | "Experienced";
+
+/**
+ * Occupational + periodic health record. Every worker carries height/weight
+ * (BMI) and a last-checkup date; women workers additionally carry menstrual /
+ * maternity fields so the factory nurse can track well-being and eligibility
+ * for lighter duty (mandated welfare monitoring under the Factories Act).
+ */
+export interface HealthRecord {
+  heightCm?: number;
+  weightKg?: number;
+  bloodPressure?: string;
+  hemoglobin?: number;      // g/dL — anaemia screening
+  lastCheckup?: string;
+  ailments?: string;
+  // Women workers only:
+  lastPeriodDate?: string;
+  cycleDays?: number;
+  pregnant?: boolean;
+  pregnancyNote?: string;
+}
+
+export function bmi(h?: HealthRecord): number | null {
+  if (!h?.heightCm || !h?.weightKg) return null;
+  const m = h.heightCm / 100;
+  return +(h.weightKg / (m * m)).toFixed(1);
+}
+
+export function bmiBand(v: number | null): { label: string; tone: "success" | "warning" | "danger" | "info" } {
+  if (v === null) return { label: "—", tone: "info" };
+  if (v < 18.5) return { label: "Underweight", tone: "warning" };
+  if (v < 25) return { label: "Normal", tone: "success" };
+  if (v < 30) return { label: "Overweight", tone: "warning" };
+  return { label: "Obese", tone: "danger" };
+}
 
 export interface EmpDocument {
   type: "Aadhaar" | "PAN" | "Degree Certificate" | "Experience Certificate" | "Bank Passbook" | "Photo" | "Offer Letter";
@@ -79,6 +115,15 @@ export interface HrEmployee {
   monthlyGross: number;
   ctc: number;
 
+  // --- Textile-mill workforce fields (from the company wage workbook) -------
+  wageType: WageType;
+  category: WorkerCategoryId;      // Permanent / Hostel / Casual / Odisha …
+  shiftId: string;                 // SH-A … SH-G
+  salaryPerDay?: number;           // day-wage rate (Daily workers)
+  agentId?: string;                // labour agent who supplied the worker
+  conduct: ConductStatus;          // attendance conduct → agent commission
+  health?: HealthRecord;
+
   documents: EmpDocument[];
   salaryHistory: SalaryYear[];
   bankHistory: BankChange[];
@@ -98,7 +143,11 @@ function history3(base: number, bankA: string, accA: string, bankB?: string, acc
   ];
 }
 
-export const HR_EMPLOYEES: HrEmployee[] = [
+/** The existing monthly-staff records, minus the mill-workforce fields which
+ *  are filled in by `enrichStaff()` below. */
+type StaffSeed = Omit<HrEmployee, "wageType" | "category" | "shiftId" | "salaryPerDay" | "agentId" | "conduct" | "health">;
+
+const STAFF_SEED: StaffSeed[] = [
   {
     id: "EMP-0234", salutation: "Mr.", name: "E. Manoj", gender: "Male", dob: "1988-05-14", bloodGroup: "B+",
     role: "Maintenance Engineer", department: "Engineering", grade: "E2", reportsTo: "Factory Manager",
@@ -290,6 +339,80 @@ export const HR_EMPLOYEES: HrEmployee[] = [
     leave: { el: 13, cl: 6, sl: 6, lopThisMonth: 0 },
   },
 ];
+
+// ---- Enrich monthly staff with mill-workforce defaults ---------------------
+
+function staffCategory(role: string): WorkerCategoryId {
+  const g = roleGroup(role);
+  if (g === "Management" || g === "Staff") return "STAFF";
+  if (g === "Supervisor") return "SEMISTAFF";
+  return "PERMANENT";
+}
+
+const STAFF: HrEmployee[] = STAFF_SEED.map((e) => ({
+  ...e,
+  wageType: "Monthly" as const,
+  category: e.status === "Probation" && e.employmentType === "Fresher" ? ("APPRENTICE" as WorkerCategoryId) : staffCategory(e.role),
+  shiftId: roleGroup(e.role) === "Worker" ? "SH-A" : "SH-G",
+  conduct: "Proper" as ConductStatus,
+  health:
+    e.gender === "Female"
+      ? { heightCm: 158, weightKg: 55, bloodPressure: "118/78", hemoglobin: 12.4, lastCheckup: "2026-06-10", lastPeriodDate: "2026-07-05", cycleDays: 29, pregnant: false }
+      : { heightCm: 170, weightKg: 68, bloodPressure: "122/80", hemoglobin: 14.1, lastCheckup: "2026-06-10" },
+}));
+
+// ---- Daily-wage mill workforce (labour) ------------------------------------
+// Doffers, tenters, siders, cleaners, hostel & casual labour and Odisha
+// migrants supplied by agents — the population the wage sheet is really about.
+
+function dayWorker(o: {
+  id: string; name: string; gender: "Male" | "Female"; dob: string;
+  role: HrEmployee["role"]; department: string; category: WorkerCategoryId;
+  shiftId: string; rate: number; doj: string; agentId?: string;
+  conduct?: ConductStatus; status?: EmpStatus; phone: string; place: string;
+  aadhaar: string; bank: string; acct: string; ifsc: string;
+  health?: HealthRecord; wageType?: WageType;
+}): HrEmployee {
+  const monthly = o.rate * 26; // ~26 working days
+  return {
+    id: o.id, salutation: o.gender === "Female" ? "Ms." : "Mr.", name: o.name, gender: o.gender,
+    dob: o.dob, bloodGroup: "O+",
+    role: o.role, department: o.department, grade: "W1", reportsTo: "Line Supervisor",
+    employmentType: "Experienced", status: o.status ?? "Active", doj: o.doj, prevExpYears: 1,
+    prevExpDetail: "Prior mill labour", phone: o.phone, altPhone: "—",
+    email: "—", address: `${o.place}`, emergencyContact: "—",
+    qualification: "—", institution: "—", passYear: 0,
+    aadhaar: o.aadhaar, pan: "—", uan: "—", esiNo: "—",
+    monthlyGross: monthly, ctc: monthly * 12,
+    wageType: o.wageType ?? "Daily", category: o.category, shiftId: o.shiftId, salaryPerDay: o.rate,
+    agentId: o.agentId, conduct: o.conduct ?? "Proper",
+    health: o.health ?? (o.gender === "Female"
+      ? { heightCm: 156, weightKg: 52, bloodPressure: "116/76", hemoglobin: 11.8, lastCheckup: "2026-06-15", lastPeriodDate: "2026-07-02", cycleDays: 28, pregnant: false }
+      : { heightCm: 168, weightKg: 63, bloodPressure: "120/80", hemoglobin: 13.6, lastCheckup: "2026-06-15" }),
+    documents: [{ type: "Aadhaar", number: o.aadhaar, submitted: true, verified: true }, { type: "Bank Passbook", number: `${o.bank} …${o.acct.slice(-4)}`, submitted: true, verified: true }, { type: "Photo", number: `IMG-${o.id.slice(-4)}`, submitted: true, verified: false }],
+    salaryHistory: [{ fy: "2025-26", monthlyGross: monthly, annualPaid: monthly * 8, bank: o.bank, account: o.acct, creditedDay: "7th of month" }],
+    bankHistory: [{ bank: o.bank, account: o.acct, ifsc: o.ifsc, from: o.doj, to: "Current" }],
+    leave: { el: 0, cl: 2, sl: 2, lopThisMonth: 0 },
+  };
+}
+
+const LABOUR: HrEmployee[] = [
+  dayWorker({ id: "EMP-1001", name: "B. Santosh Behera", gender: "Male", dob: "1998-03-12", role: "Helper / Labour", department: "Doffing Contract", category: "ODISHA", shiftId: "SH-A", rate: 620, doj: "2024-02-01", agentId: "AGT-01", phone: "+91 90409 22001", place: "Hostel Block A, Mehala Mill", aadhaar: "6201 1122 3344", bank: "SBI", acct: "3011...1001", ifsc: "SBIN0004411" }),
+  dayWorker({ id: "EMP-1002", name: "P. Rajkishore Nayak", gender: "Male", dob: "1996-07-08", role: "Machine Operator", department: "Ring Frame", category: "ODISHA", shiftId: "SH-B", rate: 680, doj: "2023-11-15", agentId: "AGT-03", phone: "+91 90738 22002", place: "Hostel Block A, Mehala Mill", aadhaar: "6202 2233 4455", bank: "SBI", acct: "3011...1002", ifsc: "SBIN0004411" }),
+  dayWorker({ id: "EMP-1003", name: "L. Sunita Pradhan", gender: "Female", dob: "2000-01-20", role: "Checker", department: "Auto Coner", category: "ODISHA", shiftId: "SH-A", rate: 600, doj: "2024-05-10", agentId: "AGT-01", phone: "+91 90409 22003", place: "Hostel Block B (Ladies), Mehala Mill", aadhaar: "6203 3344 5566", bank: "SBI", acct: "3011...1003", ifsc: "SBIN0004411", health: { heightCm: 154, weightKg: 48, bloodPressure: "110/72", hemoglobin: 10.9, lastCheckup: "2026-07-01", lastPeriodDate: "2026-06-28", cycleDays: 30, pregnant: false, ailments: "Mild anaemia — iron supplements" } }),
+  dayWorker({ id: "EMP-1004", name: "K. Manas Sahoo", gender: "Male", dob: "1995-09-30", role: "Helper / Labour", department: "Bale Contract", category: "ODISHA", shiftId: "SH-D", rate: 700, doj: "2023-06-01", agentId: "AGT-03", conduct: "Absconded", status: "Exited", phone: "+91 90738 22004", place: "Hostel Block A, Mehala Mill", aadhaar: "6204 4455 6677", bank: "SBI", acct: "3011...1004", ifsc: "SBIN0004411" }),
+  dayWorker({ id: "EMP-1005", name: "M. Arjun", gender: "Male", dob: "1999-04-18", role: "Machine Operator", department: "Ring Frame", category: "HOSTEL_BOYS", shiftId: "SH-C", rate: 640, doj: "2024-08-20", agentId: "AGT-02", phone: "+91 98942 22005", place: "Hostel Block A, Mehala Mill", aadhaar: "6205 5566 7788", bank: "TMB", acct: "5522...1005", ifsc: "TMBL0000552" }),
+  dayWorker({ id: "EMP-1006", name: "S. Vetrivel", gender: "Male", dob: "1997-12-02", role: "Machine Operator", department: "Carding", category: "HOSTEL_BOYS", shiftId: "SH-B", rate: 630, doj: "2024-03-05", agentId: "AGT-02", conduct: "Long Leave", phone: "+91 98942 22006", place: "Hostel Block A, Mehala Mill", aadhaar: "6206 6677 8899", bank: "TMB", acct: "5522...1006", ifsc: "TMBL0000552" }),
+  dayWorker({ id: "EMP-1007", name: "R. Malliga", gender: "Female", dob: "2001-06-14", role: "Checker", department: "Auto Coner", category: "HOSTEL_GIRLS", shiftId: "SH-A", rate: 590, doj: "2024-07-11", agentId: "AGT-04", phone: "+91 90031 22007", place: "Hostel Block B (Ladies), Mehala Mill", aadhaar: "6207 7788 9900", bank: "Canara Bank", acct: "1109...1007", ifsc: "CNRB0001109", health: { heightCm: 157, weightKg: 50, bloodPressure: "112/74", hemoglobin: 11.2, lastCheckup: "2026-07-05", lastPeriodDate: "2026-07-10", cycleDays: 27, pregnant: false } }),
+  dayWorker({ id: "EMP-1008", name: "T. Kalaiselvi", gender: "Female", dob: "1993-02-25", role: "Packing Staff", department: "Packing", category: "HOSTEL_GIRLS", shiftId: "SH-G", rate: 610, doj: "2022-09-01", agentId: "AGT-04", phone: "+91 90031 22008", place: "Hostel Block B (Ladies), Mehala Mill", aadhaar: "6208 8899 0011", bank: "Canara Bank", acct: "1109...1008", ifsc: "CNRB0001109", health: { heightCm: 160, weightKg: 64, bloodPressure: "124/82", hemoglobin: 12.1, lastCheckup: "2026-06-20", lastPeriodDate: "2026-06-15", cycleDays: 31, pregnant: true, pregnancyNote: "2nd trimester — assigned lighter packing duty; maternity leave planned Oct 2026" } }),
+  dayWorker({ id: "EMP-1009", name: "G. Murugesan", gender: "Male", dob: "1988-08-08", role: "Helper / Labour", department: "Cleaning (CLG)", category: "CASUAL_GENTS", shiftId: "SH-G", rate: 550, doj: "2025-01-10", wageType: "Weekly", phone: "+91 90475 22009", place: "34 Kamaraj Nagar, Tiruppur", aadhaar: "6209 9900 1122", bank: "IOB", acct: "0044...1009", ifsc: "IOBA0000044" }),
+  dayWorker({ id: "EMP-1010", name: "V. Bhuvana", gender: "Female", dob: "1990-11-19", role: "Helper / Labour", department: "General Workers", category: "CASUAL_LADIES", shiftId: "SH-G", rate: 530, doj: "2025-02-15", wageType: "Weekly", conduct: "Frequent Absent", phone: "+91 90475 22010", place: "12 Anna Nagar, Tiruppur", aadhaar: "6210 0011 2233", bank: "IOB", acct: "0044...1010", ifsc: "IOBA0000044", health: { heightCm: 152, weightKg: 58, bloodPressure: "128/84", hemoglobin: 11.5, lastCheckup: "2026-05-30", lastPeriodDate: "2026-07-08", cycleDays: 26, pregnant: false } }),
+  dayWorker({ id: "EMP-1011", name: "A. Karthik", gender: "Male", dob: "2003-05-05", role: "Tailor", department: "Preparatory", category: "APPRENTICE", shiftId: "SH-A", rate: 480, doj: "2026-01-05", wageType: "Weekly", status: "Probation", phone: "+91 90475 22011", place: "Govt ITI Hostel, Tiruppur", aadhaar: "6211 1122 3344", bank: "TMB", acct: "5522...1011", ifsc: "TMBL0000552" }),
+  dayWorker({ id: "EMP-1012", name: "N. Selvakumar", gender: "Male", dob: "1985-10-22", role: "Driver", department: "Driver", category: "UNIT_CHANGE", shiftId: "SH-G", rate: 720, doj: "2020-04-01", phone: "+91 98430 22012", place: "Transferred from Mehala Unit-2, Palladam", aadhaar: "6212 2233 4455", bank: "HDFC Bank", acct: "50100...1012", ifsc: "HDFC0001234" }),
+];
+
+/** Combined workforce master — monthly staff + daily-wage labour. */
+export const HR_EMPLOYEES: HrEmployee[] = [...STAFF, ...LABOUR];
 
 // ---- Derived helpers -------------------------------------------------------
 

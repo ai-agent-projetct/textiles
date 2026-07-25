@@ -7,6 +7,8 @@ import { useTheme } from "next-themes";
 import {
   Users, LayoutDashboard, CalendarClock, Banknote, FileBarChart,
   LogOut, Moon, Sun, Menu, Building2, ArrowLeftRight,
+  CalendarCheck, HandCoins, Gift, Handshake, HeartPulse, Database,
+  Bot, CalendarRange,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -15,10 +17,18 @@ import { useHr } from "@/stores/hr";
 
 const NAV = [
   { label: "Dashboard", href: "/hr", icon: LayoutDashboard },
+  { label: "AI Command Centre", href: "/hr/ai", icon: Bot },
   { label: "Employees", href: "/hr/employees", icon: Users },
+  { label: "Attendance & Shifts", href: "/hr/attendance", icon: CalendarCheck },
   { label: "Leave", href: "/hr/leave", icon: CalendarClock },
+  { label: "Advances & Deductions", href: "/hr/advances", icon: HandCoins },
+  { label: "Incentives", href: "/hr/incentives", icon: Gift },
+  { label: "Agents & Commission", href: "/hr/agents", icon: Handshake },
   { label: "Payroll & Payslips", href: "/hr/payroll", icon: Banknote },
+  { label: "Weekly Wages", href: "/hr/weekly", icon: CalendarRange },
   { label: "Bank Transfer", href: "/hr/transfer", icon: ArrowLeftRight },
+  { label: "Health Check", href: "/hr/health", icon: HeartPulse },
+  { label: "Masters & Database", href: "/hr/masters", icon: Database },
   { label: "Daily Report", href: "/hr/reports", icon: FileBarChart },
 ];
 
