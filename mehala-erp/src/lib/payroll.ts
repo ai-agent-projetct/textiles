@@ -4,7 +4,12 @@
  * Salary is broken into standard Indian components and statutory deductions
  * (PF, ESI, PT, TDS) from an employee's monthly gross, so a full payslip can
  * be generated, downloaded and sent on WhatsApp.
+ *
+ * Daily-wage workers are paid days-worked × rate, plus the two attendance
+ * incentives, minus advance recovery, mess bill and other deductions.
  */
+
+import { computeIncentives, type IncentiveResult } from "@/lib/hr-master";
 
 const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
   "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
@@ -89,5 +94,75 @@ export function buildPayslip(monthlyGross: number, lopDays = 0, loanEmi = 0): Pa
     netPay: grossEarnings - totalDeductions,
     lopDays,
     paidDays: 30 - lopDays,
+  };
+}
+
+export interface DailyPayInput {
+  ratePerDay: number;
+  daysWorked: number;
+  otHours?: number;
+  saturdaysWorked: number;
+  totalSaturdays: number;
+  advanceRecovery?: number;
+  messBill?: number;
+  others?: number;
+  statutory?: boolean; // apply PF/ESI for on-roll categories
+}
+
+export interface DailyPayslip extends Payslip {
+  daysWorked: number;
+  ratePerDay: number;
+  incentives: IncentiveResult;
+}
+
+/**
+ * Builds a daily-wage worker payslip:
+ *   earnings  = days × rate  + overtime + Incentive-1 (Saturdays) + Incentive-2 (28-day)
+ *   deductions = PF/ESI (if on-roll) + advance recovery + mess bill + others
+ */
+export function buildDailyPayslip(input: DailyPayInput): DailyPayslip {
+  const {
+    ratePerDay, daysWorked, otHours = 0, saturdaysWorked, totalSaturdays,
+    advanceRecovery = 0, messBill = 0, others = 0, statutory = true,
+  } = input;
+
+  const wages = Math.round(ratePerDay * daysWorked);
+  const otRate = Math.round((ratePerDay / 8) * 2); // 2× hourly for OT
+  const ot = Math.round(otRate * otHours);
+  const incentives = computeIncentives(saturdaysWorked, totalSaturdays, daysWorked);
+
+  const earnings: PayComponent[] = [
+    { label: `Wages (${daysWorked} days × ₹${ratePerDay})`, amount: wages },
+    { label: `Overtime (${otHours} hr)`, amount: ot },
+    { label: "Incentive 1 — Saturday", amount: incentives.inc1Amount },
+    { label: "Incentive 2 — 28-day attendance", amount: incentives.inc2Amount },
+  ].filter((e) => e.amount > 0);
+
+  const grossEarnings = earnings.reduce((s, e) => s + e.amount, 0);
+
+  const pf = statutory ? Math.round(Math.min(wages, 15000) * 0.12) : 0;
+  const esi = statutory && grossEarnings <= 21000 ? Math.round(grossEarnings * 0.0075) : 0;
+
+  const deductions: PayComponent[] = [
+    { label: "Provident Fund (PF)", amount: pf },
+    { label: "ESI", amount: esi },
+    { label: "Advance Recovery", amount: advanceRecovery },
+    { label: "Mess Bill", amount: messBill },
+    { label: "Other Deductions", amount: others },
+  ].filter((d) => d.amount > 0);
+
+  const totalDeductions = deductions.reduce((s, d) => s + d.amount, 0);
+
+  return {
+    earnings,
+    deductions,
+    grossEarnings,
+    totalDeductions,
+    netPay: grossEarnings - totalDeductions,
+    lopDays: 0,
+    paidDays: daysWorked,
+    daysWorked,
+    ratePerDay,
+    incentives,
   };
 }
